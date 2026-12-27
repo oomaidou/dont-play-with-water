@@ -1,0 +1,1430 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07110f" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' fill='%2307100e'/%3E%3Cpath d='M20 19Q10 34 20 45Q32 56 44 44Q54 33 44 19Q32 9 20 19Z' fill='%23ff7b32'/%3E%3Cpath d='M20 32L26 28L31 34L38 25L44 32L40 40L25 40Z' fill='%2307100e'/%3E%3C/svg%3E" />
+  <title>不要玩水 · DON'T PLAY WITH WATER</title>
+  <meta name="description" content="第一人称 3D 跳跃潜行游戏：穿过白色马赛克水池，记住四个数字，别掉进水里。" />
+  <style>
+    :root {
+      --ink: #07100e;
+      --ink-soft: #0d1a17;
+      --cream: #e8e2cc;
+      --cream-dim: #a9a891;
+      --teal: #6fd6c7;
+      --teal-deep: #1b6c65;
+      --orange: #ff7b32;
+      --orange-hot: #ffb05d;
+      --red: #ff4e2f;
+      --line: rgba(208, 224, 206, 0.19);
+      --panel: rgba(5, 14, 12, 0.76);
+      --panel-soft: rgba(8, 20, 17, 0.55);
+      --sans: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+      --serif: "Songti SC", "STSong", "Noto Serif SC", "SimSun", serif;
+      --mono: "SFMono-Regular", "Cascadia Code", "Roboto Mono", "Courier New", monospace;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { width: 100%; height: 100%; margin: 0; padding: 0; overflow: hidden; }
+    body {
+      background: var(--ink);
+      color: var(--cream);
+      font-family: var(--sans);
+      -webkit-font-smoothing: antialiased;
+      user-select: none;
+      touch-action: none;
+    }
+    button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+    button:focus-visible { outline: 2px solid var(--teal); outline-offset: 3px; }
+    kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.75em;
+      height: 1.55em;
+      padding: 0 0.42em;
+      border: 1px solid rgba(234, 231, 205, 0.34);
+      border-bottom-color: rgba(234, 231, 205, 0.18);
+      border-radius: 4px;
+      background: rgba(223, 228, 204, 0.09);
+      color: var(--cream);
+      font-family: var(--mono);
+      font-size: 0.72em;
+      line-height: 1;
+      letter-spacing: 0.03em;
+      box-shadow: inset 0 1px rgba(255,255,255,0.07);
+    }
+
+    #game-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      background: #06100e;
+      outline: none;
+    }
+    .grain {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      opacity: 0.11;
+      mix-blend-mode: soft-light;
+      background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.85'/%3E%3C/svg%3E");
+      background-size: 220px 220px;
+    }
+    .vignette {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      z-index: 80;
+      background:
+        radial-gradient(ellipse at center, transparent 46%, rgba(2, 7, 6, 0.48) 100%),
+        linear-gradient(to bottom, rgba(3, 9, 8, 0.35), transparent 18%, transparent 78%, rgba(3, 9, 8, 0.34));
+    }
+    .hidden { display: none !important; }
+    .fade-out { opacity: 0 !important; pointer-events: none !important; }
+    .fade-in { animation: fadeIn 0.55s ease both; }
+    @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes riseIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes softPulse { 0%,100% { opacity: .58; } 50% { opacity: 1; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes shakeUI {
+      10%, 90% { transform: translateX(-2px); }
+      20%, 80% { transform: translateX(4px); }
+      30%, 50%, 70% { transform: translateX(-7px); }
+      40%, 60% { transform: translateX(7px); }
+    }
+    @keyframes warmBlink {
+      0%, 100% { opacity: .38; filter: drop-shadow(0 0 9px rgba(255,120,45,.3)); }
+      50% { opacity: 1; filter: drop-shadow(0 0 23px rgba(255,120,45,.8)); }
+    }
+
+    /* ------------------------------------------------------------------ */
+    /* Loading                                                             */
+    /* ------------------------------------------------------------------ */
+    #loading-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(ellipse at 50% 62%, rgba(23, 60, 53, .38), transparent 55%),
+        #06100e;
+      transition: opacity .65s ease, visibility .65s;
+    }
+    .loading-inner { width: min(330px, 72vw); text-align: left; }
+    .loading-mark { color: var(--orange); font-family: var(--mono); font-size: 11px; letter-spacing: .36em; margin-bottom: 18px; }
+    .loading-title { font-family: var(--serif); font-size: 40px; font-weight: 700; letter-spacing: .1em; margin-bottom: 26px; color: var(--cream); }
+    .loading-track { width: 100%; height: 2px; background: rgba(228, 231, 205, .13); overflow: hidden; }
+    .loading-track span { display: block; width: 12%; height: 100%; background: var(--orange); box-shadow: 0 0 15px rgba(255,123,50,.7); transition: width .5s ease; }
+    .loading-foot { margin-top: 13px; display: flex; justify-content: space-between; color: rgba(232,226,204,.44); font-family: var(--mono); font-size: 10px; letter-spacing: .12em; }
+    .loading-drip { width: 1px; height: 34px; background: linear-gradient(var(--orange), transparent); margin-top: 24px; animation: softPulse 2.3s infinite; }
+
+    /* ------------------------------------------------------------------ */
+    /* Shared screen shell                                                 */
+    /* ------------------------------------------------------------------ */
+    .screen {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      transition: opacity .55s ease, visibility .55s;
+    }
+    .screen.hidden { display: flex !important; opacity: 0; visibility: hidden; pointer-events: none; }
+    .eyebrow {
+      color: var(--teal);
+      font-family: var(--mono);
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: .24em;
+      text-transform: uppercase;
+    }
+    .hairline { width: 44px; height: 1px; background: var(--orange); box-shadow: 0 0 12px rgba(255,123,50,.38); }
+    .mono { font-family: var(--mono); }
+    .muted { color: var(--cream-dim); }
+
+    /* ------------------------------------------------------------------ */
+    /* Menu                                                                */
+    /* ------------------------------------------------------------------ */
+    #menu-screen {
+      display: flex;
+      flex-direction: column;
+      padding: clamp(24px, 4.2vh, 50px) clamp(28px, 5vw, 78px) clamp(22px, 3.4vh, 42px);
+      background:
+        linear-gradient(90deg, rgba(3,9,8,.92) 0%, rgba(3,9,8,.78) 31%, rgba(3,9,8,.27) 59%, rgba(3,9,8,.56) 100%),
+        linear-gradient(0deg, rgba(3,9,8,.8), transparent 30%),
+        radial-gradient(ellipse at 58% 52%, transparent 12%, rgba(3,8,7,.17) 100%);
+    }
+    .menu-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 30px;
+    }
+    .brand { display: flex; gap: 13px; align-items: center; }
+    .brand-stamp {
+      width: 35px; height: 35px; display: grid; place-items: center;
+      border: 1px solid rgba(111, 214, 199, .6);
+      color: var(--teal);
+      font-family: var(--serif);
+      font-size: 18px;
+      transform: rotate(-4deg);
+      box-shadow: inset 0 0 20px rgba(60,153,138,.08);
+    }
+    .brand-text strong { display: block; font-size: 12px; font-weight: 600; letter-spacing: .26em; color: var(--cream); }
+    .brand-text small { display: block; margin-top: 4px; font-family: var(--mono); font-size: 9px; letter-spacing: .18em; color: rgba(219,225,202,.42); }
+    .menu-status { display: flex; align-items: center; gap: 10px; font-family: var(--mono); font-size: 9px; letter-spacing: .16em; color: rgba(220,227,203,.53); }
+    .status-pip { width: 5px; height: 5px; border-radius: 50%; background: var(--teal); box-shadow: 0 0 9px var(--teal); }
+    .menu-body {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 5vw;
+      padding: 1vh 0 1.5vh;
+    }
+    .menu-main { width: min(670px, 55vw); animation: riseIn .9s .15s both; }
+    .title-kicker { display: flex; align-items: center; gap: 14px; margin-bottom: 21px; }
+    .title-kicker .num { color: var(--orange); font-family: var(--mono); font-size: 11px; letter-spacing: .12em; }
+    .title-kicker .line { width: 48px; height: 1px; background: rgba(255,123,50,.66); }
+    .game-title {
+      margin: 0;
+      position: relative;
+      color: var(--cream);
+      font-family: var(--serif);
+      font-size: clamp(64px, 9.2vw, 136px);
+      font-weight: 700;
+      line-height: .88;
+      letter-spacing: .075em;
+      text-shadow: 0 6px 50px rgba(0,0,0,.35);
+    }
+    .game-title .accent { color: var(--orange); position: relative; }
+    .game-title .accent::after {
+      content: "";
+      position: absolute;
+      left: 8%; right: 8%; bottom: -10px; height: 2px;
+      background: linear-gradient(90deg, transparent, rgba(255,123,50,.7), transparent);
+      filter: blur(.4px);
+    }
+    .title-en {
+      margin-top: 25px;
+      color: rgba(201,213,192,.45);
+      font-family: var(--mono);
+      font-size: clamp(9px, .74vw, 11px);
+      letter-spacing: .37em;
+    }
+    .tagline {
+      margin: 26px 0 0;
+      color: #cfcfb8;
+      font-family: var(--serif);
+      font-size: clamp(16px, 1.45vw, 20px);
+      line-height: 1.75;
+      letter-spacing: .15em;
+    }
+    .tagline em { color: var(--orange-hot); font-style: normal; }
+    .mission-brief {
+      display: flex;
+      gap: 0;
+      margin: 27px 0 29px;
+      padding: 15px 0;
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      max-width: 650px;
+    }
+    .brief-item { flex: 1; padding: 0 17px; border-left: 1px solid rgba(220,227,204,.13); }
+    .brief-item:first-child { padding-left: 0; border-left: 0; }
+    .brief-item strong { display: block; color: var(--cream); font-family: var(--mono); font-size: 11px; font-weight: 500; letter-spacing: .06em; }
+    .brief-item span { display: block; color: rgba(214,221,199,.45); font-size: 10px; margin-top: 6px; letter-spacing: .11em; }
+    .menu-actions { display: flex; align-items: center; gap: 17px; flex-wrap: wrap; }
+    .primary-btn {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      gap: 26px;
+      min-width: 232px;
+      padding: 15px 20px 15px 22px;
+      overflow: hidden;
+      background: var(--orange);
+      color: #1a1009;
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: .16em;
+      transition: background .22s, transform .22s, box-shadow .22s;
+    }
+    .primary-btn::before {
+      content: "";
+      position: absolute; inset: 0;
+      background: linear-gradient(100deg, transparent 20%, rgba(255,255,255,.23) 50%, transparent 74%);
+      transform: translateX(-110%);
+      transition: transform .45s ease;
+    }
+    .primary-btn:hover { background: var(--orange-hot); transform: translateY(-2px); box-shadow: 0 14px 38px rgba(255,100,35,.24); }
+    .primary-btn:hover::before { transform: translateX(110%); }
+    .primary-btn .arrow { font-family: var(--mono); font-size: 16px; font-weight: 400; margin-left: auto; }
+    .primary-btn kbd { color: rgba(28,17,11,.62); border-color: rgba(28,17,11,.24); background: rgba(30,20,11,.08); box-shadow: none; }
+    .ghost-btn {
+      display: inline-flex; align-items: center; gap: 9px;
+      padding: 13px 2px;
+      color: rgba(220,224,205,.58);
+      font-size: 11px;
+      letter-spacing: .11em;
+      transition: color .2s;
+    }
+    .ghost-btn:hover { color: var(--cream); }
+    .ghost-btn .dot { width: 4px; height: 4px; border-radius: 50%; background: var(--teal); }
+    .menu-controls {
+      display: flex; flex-wrap: wrap; gap: 9px 18px; margin-top: 23px;
+      color: rgba(211,218,196,.43); font-size: 10px; letter-spacing: .06em;
+    }
+    .menu-controls span { display: inline-flex; align-items: center; gap: 6px; }
+    .menu-controls kbd { font-size: 9px; height: 1.7em; min-width: 1.65em; }
+    .side-column {
+      width: min(280px, 23vw);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      animation: riseIn 1s .32s both;
+    }
+    .level-select-label { display: flex; justify-content: space-between; align-items: center; color: rgba(210,219,197,.38); font-family: var(--mono); font-size: 9px; letter-spacing: .17em; margin-bottom: 2px; }
+    .level-card {
+      position: relative;
+      display: flex;
+      align-items: stretch;
+      min-height: 83px;
+      border: 1px solid rgba(216,225,204,.16);
+      background: rgba(5,14,12,.46);
+      text-align: left;
+      transition: border-color .24s, background .24s, transform .24s;
+    }
+    button.level-card { cursor: pointer; }
+    .level-card.active { border-color: rgba(255,123,50,.55); background: linear-gradient(100deg, rgba(255,123,50,.13), rgba(6,17,14,.72)); box-shadow: 0 10px 48px rgba(0,0,0,.2); }
+    .level-card.active:hover { transform: translateX(-3px); border-color: var(--orange); }
+    .level-card .index { width: 50px; display: grid; place-items: center; border-right: 1px solid rgba(215,226,204,.13); font-family: var(--mono); font-size: 19px; color: rgba(231,231,209,.55); }
+    .level-card.active .index { color: var(--orange); }
+    .level-card .copy { flex: 1; padding: 15px 13px; }
+    .level-card .copy strong { display: block; font-family: var(--serif); font-size: 18px; letter-spacing: .13em; font-weight: 700; }
+    .level-card .copy small { display: block; margin-top: 6px; color: rgba(211,220,198,.41); font-size: 9px; letter-spacing: .12em; }
+    .level-card.active .copy strong { color: var(--cream); }
+    .level-card.locked { color: rgba(210,217,197,.33); }
+    .level-card.locked .copy strong { color: rgba(220,224,204,.36); }
+    .level-card .lock { display: grid; place-items: center; width: 40px; font-family: var(--mono); font-size: 12px; color: rgba(219,225,204,.26); }
+    .level-card .current-mark { align-self: center; margin-right: 12px; width: 5px; height: 5px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 11px var(--orange); }
+    .level-note { min-height: 30px; margin-top: 9px; color: rgba(208,218,194,.4); font-size: 9px; letter-spacing: .08em; line-height: 1.7; }
+    .level-note strong { color: var(--orange-hot); font-weight: 500; }
+    .menu-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+      border-top: 1px solid rgba(217,226,204,.12);
+      padding-top: 13px;
+      color: rgba(210,219,197,.34);
+      font-size: 9px;
+      letter-spacing: .1em;
+    }
+    .menu-footer em { color: rgba(255,123,50,.66); font-style: normal; }
+    .menu-drips { position: absolute; left: 16.8%; top: 61%; display: flex; gap: 18px; opacity: .6; }
+    .menu-drips i { display: block; width: 1px; height: 18px; background: linear-gradient(rgba(255,123,50,.7), transparent); animation: softPulse 2.8s infinite; }
+    .menu-drips i:nth-child(2) { height: 32px; animation-delay: .6s; }
+    .menu-drips i:nth-child(3) { height: 11px; animation-delay: 1.2s; }
+
+    /* ------------------------------------------------------------------ */
+    /* HUD                                                                 */
+    /* ------------------------------------------------------------------ */
+    #hud {
+      position: fixed;
+      inset: 0;
+      z-index: 30;
+      pointer-events: none;
+      opacity: 1;
+      transition: opacity .4s ease;
+    }
+    .hud-panel {
+      border: 1px solid rgba(211,224,202,.17);
+      background: linear-gradient(135deg, rgba(6,16,13,.73), rgba(6,16,13,.42));
+      backdrop-filter: blur(3px);
+      -webkit-backdrop-filter: blur(3px);
+    }
+    .hud-top {
+      position: absolute;
+      top: 24px;
+      left: 28px;
+      right: 28px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 22px;
+    }
+    .mission-panel {
+      width: 285px;
+      padding: 14px 16px 13px;
+      position: relative;
+    }
+    .mission-panel::before { content: ""; position: absolute; left: -1px; top: 12px; bottom: 12px; width: 2px; background: var(--orange); }
+    .mission-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .mission-top .eyebrow { font-size: 8px; letter-spacing: .17em; color: rgba(111,214,199,.82); }
+    .mission-top .level-mini { color: rgba(231,229,207,.36); font-family: var(--mono); font-size: 8px; letter-spacing: .1em; }
+    .mission-title { margin: 9px 0 8px; color: var(--cream); font-family: var(--serif); font-size: 16px; letter-spacing: .08em; line-height: 1.4; }
+    .mission-meta { display: flex; align-items: center; gap: 13px; color: rgba(216,224,201,.47); font-family: var(--mono); font-size: 9px; letter-spacing: .04em; }
+    .mission-meta span { display: inline-flex; align-items: center; gap: 5px; }
+    .mission-meta .dot { width: 3px; height: 3px; border-radius: 50%; background: rgba(222,228,207,.3); }
+    .mission-progress { margin-top: 10px; height: 2px; background: rgba(221,227,204,.1); overflow: hidden; }
+    .mission-progress span { display: block; height: 100%; width: 0%; background: linear-gradient(90deg, var(--teal-deep), var(--teal)); transition: width .4s ease; }
+    .code-panel {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      transform: translateX(-50%);
+      min-width: 337px;
+      padding: 11px 18px 12px;
+      text-align: center;
+    }
+    .code-caption { display: flex; align-items: center; justify-content: center; gap: 10px; color: rgba(221,228,205,.45); font-family: var(--mono); font-size: 8px; letter-spacing: .22em; }
+    .code-caption::before, .code-caption::after { content: ""; width: 25px; height: 1px; background: rgba(221,228,204,.16); }
+    .code-slots { display: flex; justify-content: center; gap: 7px; margin-top: 8px; }
+    .code-slot {
+      width: 48px; height: 40px;
+      display: grid; place-items: center;
+      position: relative;
+      border: 1px solid rgba(217,225,204,.2);
+      background: rgba(3,10,8,.42);
+      color: rgba(220,228,204,.23);
+      font-family: var(--mono);
+      font-size: 21px;
+      line-height: 1;
+      transition: border-color .25s, color .25s, background .25s, transform .25s;
+    }
+    .code-slot::after { content: attr(data-order); position: absolute; bottom: 3px; right: 4px; color: rgba(217,225,204,.22); font-size: 7px; }
+    .code-slot.filled { border-color: rgba(255,123,50,.52); color: var(--orange-hot); background: rgba(57,23,10,.43); box-shadow: inset 0 0 22px rgba(255,108,35,.06); }
+    .code-slot.fresh { animation: codePop .55s ease; }
+    @keyframes codePop { 0% { transform: scale(.83); border-color: var(--orange-hot); } 60% { transform: scale(1.08); } 100% { transform: scale(1); } }
+    .code-panel.complete .code-caption { color: var(--orange-hot); }
+    .code-panel.complete .code-slot { border-color: var(--orange); }
+    .monster-panel {
+      width: 253px;
+      padding: 13px 14px 12px;
+      position: absolute;
+      top: 64px;
+      right: 28px;
+    }
+    .monster-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+    .monster-label { display: flex; align-items: center; gap: 8px; color: rgba(222,226,205,.48); font-family: var(--mono); font-size: 8px; letter-spacing: .16em; }
+    .monster-label .sensor { width: 5px; height: 5px; border-radius: 50%; background: var(--orange); box-shadow: 0 0 7px rgba(255,120,50,.7); animation: softPulse 1.9s infinite; }
+    .monster-distance { color: rgba(235,231,207,.6); font-family: var(--mono); font-size: 9px; letter-spacing: .04em; }
+    .monster-state { margin-top: 8px; color: var(--orange-hot); font-family: var(--serif); font-size: 14px; letter-spacing: .08em; transition: color .3s; }
+    .monster-state.safe { color: var(--teal); }
+    .danger-track { height: 3px; margin-top: 12px; background: rgba(214,225,202,.1); overflow: hidden; }
+    .danger-fill { height: 100%; width: 12%; background: linear-gradient(90deg, var(--teal), var(--orange), var(--red)); transition: width .36s ease, opacity .36s; }
+    .danger-ticks { display: flex; justify-content: space-between; margin-top: 5px; color: rgba(215,224,202,.27); font-family: var(--mono); font-size: 7px; letter-spacing: .06em; }
+    .hud-buttons { display: flex; gap: 6px; pointer-events: auto; }
+    .hud-icon-btn {
+      width: 30px; height: 30px;
+      display: grid; place-items: center;
+      border: 1px solid rgba(216,225,203,.17);
+      background: rgba(5,14,12,.52);
+      color: rgba(227,230,209,.58);
+      font-family: var(--mono);
+      font-size: 10px;
+      pointer-events: auto;
+      transition: border-color .2s, color .2s;
+    }
+    .hud-icon-btn:hover { border-color: rgba(111,214,199,.66); color: var(--teal); }
+    .stance-panel {
+      position: absolute;
+      left: 28px;
+      bottom: 29px;
+      padding: 12px 15px 11px;
+      min-width: 249px;
+      border-left: 2px solid var(--teal);
+      transition: border-color .25s;
+    }
+    .stance-panel.water { border-left-color: var(--red); }
+    .stance-panel.exposed { border-left-color: var(--orange); }
+    .stance-line { display: flex; align-items: center; gap: 9px; }
+    .stance-icon {
+      width: 22px; height: 22px; border: 1px solid rgba(111,214,199,.42); border-radius: 50%;
+      display: grid; place-items: center; color: var(--teal); font-size: 10px;
+    }
+    .stance-panel.water .stance-icon { border-color: rgba(255,78,47,.62); color: var(--red); animation: softPulse 1s infinite; }
+    .stance-panel.exposed .stance-icon { border-color: rgba(255,123,50,.55); color: var(--orange); }
+    .stance-title { font-family: var(--serif); font-size: 14px; letter-spacing: .1em; color: var(--teal); }
+    .stance-panel.water .stance-title { color: var(--red); }
+    .stance-panel.exposed .stance-title { color: var(--orange-hot); }
+    .stance-sub { margin: 7px 0 0 31px; color: rgba(217,225,204,.44); font-size: 9px; letter-spacing: .04em; line-height: 1.4; }
+    .depth-line { margin-top: 11px; padding-top: 9px; border-top: 1px solid rgba(216,226,202,.1); color: rgba(214,225,201,.32); font-family: var(--mono); font-size: 8px; letter-spacing: .06em; display: flex; justify-content: space-between; gap: 12px; }
+    .stone-panel {
+      position: absolute;
+      right: 28px;
+      bottom: 29px;
+      min-width: 248px;
+      padding: 12px 15px 11px;
+      text-align: right;
+    }
+    .stone-count-row { display: flex; align-items: center; justify-content: flex-end; gap: 7px; }
+    .stone-icon {
+      width: 18px; height: 14px;
+      display: inline-block;
+      background: linear-gradient(145deg, #8f9688, #454b43 70%);
+      clip-path: polygon(22% 9%, 78% 0, 100% 49%, 74% 100%, 12% 86%, 0 42%);
+      box-shadow: 0 0 12px rgba(255,176,93,.15);
+    }
+    .stone-count { color: var(--cream); font-family: var(--mono); font-size: 19px; letter-spacing: .04em; }
+    .stone-label { color: rgba(218,225,203,.37); font-size: 9px; letter-spacing: .1em; }
+    .stone-pips { display: flex; justify-content: flex-end; gap: 5px; margin-top: 7px; }
+    .stone-pips i { width: 14px; height: 3px; background: rgba(218,226,204,.13); transition: background .2s, box-shadow .2s; }
+    .stone-pips i.on { background: var(--orange-hot); box-shadow: 0 0 7px rgba(255,157,79,.32); }
+    .stone-hint { margin-top: 8px; color: rgba(214,225,201,.38); font-family: var(--mono); font-size: 8px; letter-spacing: .06em; line-height: 1.5; }
+    .controls-hint {
+      position: absolute;
+      bottom: 31px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(213,224,200,.29);
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: .08em;
+      white-space: nowrap;
+    }
+    .controls-hint kbd { font-size: 7px; opacity: .7; }
+    .prompt-wrap {
+      position: absolute;
+      left: 50%;
+      bottom: 18.5%;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 9px 13px 9px 10px;
+      border: 1px solid rgba(226,230,208,.24);
+      background: rgba(4,13,10,.72);
+      backdrop-filter: blur(3px);
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .16s ease, transform .16s ease;
+    }
+    .prompt-wrap.visible { opacity: 1; transform: translateX(-50%) translateY(-2px); }
+    .prompt-wrap kbd { font-size: 11px; min-width: 2em; height: 2em; color: var(--orange-hot); border-color: rgba(255,123,50,.54); background: rgba(255,123,50,.08); }
+    .prompt-copy { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+    .prompt-text { color: var(--cream); font-size: 11px; letter-spacing: .08em; }
+    .prompt-sub { color: rgba(213,224,201,.4); font-family: var(--mono); font-size: 8px; letter-spacing: .04em; }
+    .crosshair {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 26px;
+      height: 26px;
+      transform: translate(-50%, -50%);
+      opacity: .96;
+      --charge: 0deg;
+      filter: drop-shadow(0 1px 2px rgba(0,0,0,.9));
+    }
+    .crosshair .ch-outline {
+      position: absolute; inset: 3px;
+      border: 1px solid rgba(240,238,217,.38);
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 1px rgba(0,0,0,.18), 0 0 6px rgba(0,0,0,.42);
+      transition: border-color .15s, box-shadow .15s;
+    }
+    .crosshair.interact .ch-outline { border-color: rgba(255,167,90,.7); box-shadow: 0 0 10px rgba(255,123,50,.32); }
+    .crosshair::before, .crosshair::after {
+      content: "";
+      position: absolute;
+      background: rgba(235,235,214,.58);
+      box-shadow: 0 0 4px rgba(0,0,0,.6);
+    }
+    .crosshair::before { left: 50%; top: 0; width: 1px; height: 5px; transform: translateX(-50%); }
+    .crosshair::after { left: 50%; bottom: 0; width: 1px; height: 5px; transform: translateX(-50%); }
+    .crosshair i { position: absolute; top: 50%; left: 50%; width: 4px; height: 4px; border-radius: 50%; background: rgba(255,244,216,.96); transform: translate(-50%,-50%); box-shadow: 0 0 6px rgba(0,0,0,.9), 0 0 12px rgba(255,201,126,.4); }
+    .crosshair .ch-left, .crosshair .ch-right { position: absolute; top: 50%; width: 4px; height: 1px; background: rgba(235,235,214,.48); transform: translateY(-50%); }
+    .crosshair .ch-left { left: 3px; }
+    .crosshair .ch-right { right: 3px; }
+    .crosshair .ch-ring {
+      position: absolute; inset: -9px; border-radius: 50%;
+      background: conic-gradient(var(--orange) var(--charge), rgba(232,233,210,.11) 0);
+      mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+      -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 2px), #000 calc(100% - 1.5px));
+      opacity: 0; transition: opacity .15s;
+    }
+    .crosshair.charging .ch-ring { opacity: .9; }
+    .crosshair.charging::before, .crosshair.charging::after { background: var(--orange-hot); }
+    .crosshair.interact { opacity: 1; }
+    .crosshair.interact i { width: 6px; height: 6px; background: var(--orange-hot); box-shadow: 0 0 11px rgba(255,123,50,.8); }
+    .water-veil {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .4s ease;
+      background:
+        radial-gradient(ellipse at 50% 76%, rgba(16,126,124,.31), transparent 45%),
+        linear-gradient(to bottom, transparent 53%, rgba(15,96,96,.24) 70%, rgba(7,42,44,.55));
+    }
+    .water-veil.on { opacity: 1; }
+    .water-veil::after {
+      content: "";
+      position: absolute; inset: 0;
+      opacity: .3;
+      background-image: radial-gradient(ellipse at 20% 30%, rgba(202,255,242,.2) 0 1px, transparent 2px), radial-gradient(ellipse at 76% 18%, rgba(202,255,242,.16) 0 1px, transparent 2px), radial-gradient(ellipse at 61% 72%, rgba(202,255,242,.18) 0 1px, transparent 2px);
+      background-size: 180px 140px, 230px 190px, 270px 220px;
+      animation: waterDrift 14s linear infinite;
+    }
+    @keyframes waterDrift { to { background-position: 80px 20px, -50px 30px, 30px -40px; } }
+    .danger-vignette {
+      position: fixed;
+      inset: 0;
+      z-index: 19;
+      pointer-events: none;
+      opacity: 0;
+      background:
+        radial-gradient(ellipse at center, transparent 45%, rgba(137,21,8,.38) 100%),
+        linear-gradient(0deg, rgba(96,10,4,.2), transparent 40%);
+      transition: opacity .35s ease;
+    }
+    .hit-flash {
+      position: fixed; inset: 0; z-index: 95; pointer-events: none; opacity: 0;
+      background: rgba(219, 35, 12, .4);
+    }
+    .hit-flash.on { animation: hitFlash .6s ease; }
+    @keyframes hitFlash { 0% { opacity: .8; } 100% { opacity: 0; } }
+    .toast {
+      position: absolute;
+      top: 14.5%;
+      left: 50%;
+      transform: translate(-50%, 7px);
+      z-index: 34;
+      min-width: 240px;
+      max-width: 430px;
+      padding: 10px 18px 10px;
+      border-top: 1px solid rgba(255,141,68,.55);
+      background: linear-gradient(90deg, transparent, rgba(6,15,12,.8) 18%, rgba(6,15,12,.8) 82%, transparent);
+      text-align: center;
+      opacity: 0;
+      transition: opacity .3s ease, transform .3s ease;
+    }
+    .toast.visible { opacity: 1; transform: translate(-50%, 0); }
+    .toast-title { color: var(--orange-hot); font-family: var(--serif); font-size: 15px; letter-spacing: .14em; }
+    .toast-sub { margin-top: 4px; color: rgba(219,226,204,.42); font-family: var(--mono); font-size: 8px; letter-spacing: .1em; }
+    .toast.safe .toast-title { color: var(--teal); border: 0; }
+    .toast.danger { border-top-color: rgba(255,78,47,.65); }
+    .toast.danger .toast-title { color: var(--red); }
+    .toast .toast-bar { position: absolute; left: 25%; right: 25%; bottom: 0; height: 1px; background: linear-gradient(90deg, transparent, var(--orange), transparent); opacity: .5; }
+    .chapter-card {
+      position: fixed;
+      inset: 0;
+      z-index: 36;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      pointer-events: none;
+      background: rgba(3,8,7,.42);
+      opacity: 0;
+      transition: opacity .8s ease;
+    }
+    .chapter-card.show { opacity: 1; }
+    .chapter-card .eyebrow { color: rgba(111,214,199,.7); margin-bottom: 17px; letter-spacing: .35em; }
+    .chapter-title { color: var(--cream); font-family: var(--serif); font-size: clamp(40px, 6vw, 82px); letter-spacing: .16em; text-align: center; line-height: 1.1; }
+    .chapter-title span { color: var(--orange); }
+    .chapter-sub { margin-top: 15px; color: rgba(221,225,204,.43); font-family: var(--mono); font-size: 9px; letter-spacing: .24em; }
+    .chapter-card .hairline { margin-top: 22px; }
+    .pointer-hint {
+      position: fixed;
+      left: 50%; top: 58%;
+      transform: translateX(-50%);
+      z-index: 35;
+      padding: 8px 13px;
+      color: rgba(226,230,208,.66);
+      background: rgba(5,14,11,.67);
+      border: 1px solid rgba(222,229,207,.16);
+      font-size: 9px;
+      letter-spacing: .08em;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity .25s;
+    }
+    .pointer-hint.show { opacity: 1; }
+    #hud .hud-icon-btn { pointer-events: auto; }
+
+    /* ------------------------------------------------------------------ */
+    /* Modal shell                                                         */
+    /* ------------------------------------------------------------------ */
+    .modal-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: grid;
+      place-items: center;
+      padding: 24px;
+      background: rgba(2,7,6,.66);
+      backdrop-filter: blur(7px);
+      -webkit-backdrop-filter: blur(7px);
+    }
+    .modal-layer.hidden { display: none !important; }
+    .modal-card {
+      width: min(460px, 92vw);
+      padding: 26px 30px 25px;
+      border: 1px solid rgba(217,225,202,.22);
+      background:
+        linear-gradient(145deg, rgba(14,31,26,.96), rgba(5,13,11,.96)),
+        radial-gradient(ellipse at top left, rgba(111,214,199,.08), transparent 40%);
+      box-shadow: 0 30px 100px rgba(0,0,0,.6), inset 0 1px rgba(220,234,211,.05);
+      position: relative;
+      animation: riseIn .3s ease both;
+    }
+    .modal-card::before { content: ""; position: absolute; top: -1px; left: 30px; width: 48px; height: 2px; background: var(--orange); }
+    .modal-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+    .modal-eyebrow { color: var(--teal); font-family: var(--mono); font-size: 8px; letter-spacing: .2em; }
+    .modal-title { margin: 9px 0 0; font-family: var(--serif); font-size: 29px; font-weight: 700; letter-spacing: .11em; color: var(--cream); }
+    .modal-close { color: rgba(220,226,205,.42); font-family: var(--mono); font-size: 13px; width: 27px; height: 27px; display: grid; place-items: center; border: 1px solid rgba(219,227,203,.15); transition: color .2s, border-color .2s; }
+    .modal-close:hover { color: var(--orange); border-color: rgba(255,123,50,.54); }
+    .modal-copy { margin: 15px 0 0; color: rgba(218,226,204,.48); font-size: 11px; line-height: 1.8; letter-spacing: .05em; }
+    .modal-rule { height: 1px; background: rgba(217,226,204,.12); margin: 21px 0; }
+    .overlay-actions { display: flex; gap: 9px; margin-top: 21px; flex-wrap: wrap; }
+    .action-btn { flex: 1; min-width: 125px; padding: 12px 13px; text-align: center; font-size: 11px; letter-spacing: .1em; border: 1px solid rgba(217,226,203,.18); color: rgba(228,231,210,.64); background: rgba(6,16,13,.35); transition: color .2s, border-color .2s, background .2s; }
+    .action-btn:hover { color: var(--cream); border-color: rgba(111,214,199,.5); }
+    .action-btn.primary { background: var(--orange); color: #1a100a; border-color: var(--orange); font-weight: 700; }
+    .action-btn.primary:hover { background: var(--orange-hot); border-color: var(--orange-hot); color: #1a100a; }
+    .action-btn.danger { color: var(--orange-hot); border-color: rgba(255,123,50,.38); }
+    .modal-kbd-row { display: flex; justify-content: space-between; align-items: center; gap: 20px; color: rgba(217,225,204,.38); font-size: 9px; margin-top: 14px; }
+    .modal-kbd-row kbd { color: rgba(231,231,208,.62); }
+
+    /* Keypad */
+    .keypad-card { width: min(430px, 94vw); background: linear-gradient(160deg, #17241f, #07100d 75%); }
+    .keypad-card.shake { animation: shakeUI .42s ease; }
+    .keypad-grid-head { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; padding: 9px 11px; border: 1px solid rgba(120,165,143,.21); background: rgba(4,12,9,.4); }
+    .keypad-grid-head span { color: rgba(164,205,181,.48); font-family: var(--mono); font-size: 8px; letter-spacing: .11em; }
+    .keypad-grid-head strong { color: #80ffbd; font-family: var(--mono); font-size: 10px; font-weight: 500; letter-spacing: .15em; text-shadow: 0 0 12px rgba(87,255,167,.38); }
+    .keypad-display {
+      display: flex;
+      justify-content: center;
+      gap: 7px;
+      padding: 15px 0 12px;
+      border-bottom: 1px solid rgba(155,188,164,.14);
+      margin-bottom: 14px;
+    }
+    .keypad-display span {
+      min-width: 38px;
+      height: 36px;
+      display: grid; place-items: center;
+      border: 1px solid rgba(137,174,150,.22);
+      background: rgba(2,11,7,.53);
+      color: #8bffc4;
+      font-family: var(--mono);
+      font-size: 23px;
+      text-shadow: 0 0 13px rgba(61,255,153,.42);
+    }
+    .keypad-display span.empty { color: rgba(126,185,149,.24); }
+    .keypad-known { margin: -1px 0 14px; padding: 8px 0; text-align: center; color: rgba(199,215,193,.45); font-family: var(--mono); font-size: 8px; letter-spacing: .08em; }
+    .keypad-known strong { color: var(--orange-hot); font-weight: 500; letter-spacing: .22em; }
+    .keypad-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
+    .keypad-grid button {
+      height: 42px;
+      border: 1px solid rgba(160,192,167,.17);
+      background: linear-gradient(180deg, rgba(61,83,71,.28), rgba(16,28,23,.4));
+      color: rgba(223,235,212,.78);
+      font-family: var(--mono);
+      font-size: 15px;
+      transition: background .12s, border-color .12s, transform .1s;
+    }
+    .keypad-grid button:hover { background: rgba(111,214,199,.1); border-color: rgba(111,214,199,.4); }
+    .keypad-grid button:active { transform: translateY(1px); background: rgba(255,123,50,.16); }
+    .keypad-grid button.clear { color: var(--orange-hot); border-color: rgba(255,123,50,.26); font-size: 10px; letter-spacing: .08em; }
+    .keypad-grid button.enter { color: #1b1009; background: var(--orange); border-color: var(--orange); font-family: var(--sans); font-size: 11px; font-weight: 700; letter-spacing: .1em; }
+    .keypad-grid button.enter:hover { background: var(--orange-hot); }
+    .keypad-msg { min-height: 18px; margin-top: 12px; color: var(--orange-hot); font-size: 10px; letter-spacing: .05em; text-align: center; }
+    .keypad-msg.error { color: var(--red); }
+    .keypad-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid rgba(216,226,203,.1); color: rgba(214,225,201,.32); font-size: 8px; letter-spacing: .04em; }
+    .keypad-actions kbd { color: rgba(226,230,208,.55); }
+    .keypad-card .modal-title { font-size: 24px; }
+    .keypad-card .modal-eyebrow { color: rgba(111,214,199,.62); }
+
+    /* Pause */
+    .pause-card { width: min(428px, 92vw); }
+    .pause-stats { display: flex; gap: 28px; margin-top: 20px; padding: 14px 0; border-top: 1px solid rgba(217,226,204,.1); border-bottom: 1px solid rgba(217,226,204,.1); }
+    .pause-stats div strong { display: block; color: var(--cream); font-family: var(--mono); font-size: 16px; font-weight: 400; }
+    .pause-stats div span { display: block; color: rgba(217,225,204,.36); font-size: 8px; letter-spacing: .12em; margin-top: 5px; }
+    .controls-table { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 18px; margin-top: 18px; }
+    .controls-table div { display: flex; align-items: center; justify-content: space-between; gap: 12px; color: rgba(218,226,204,.5); font-size: 10px; border-bottom: 1px solid rgba(215,225,202,.08); padding-bottom: 7px; }
+    .controls-table div span { display: flex; gap: 3px; }
+    .controls-table kbd { font-size: 8px; height: 1.6em; }
+    .toggle-row { display: flex; align-items: center; justify-content: space-between; margin-top: 16px; color: rgba(218,225,202,.5); font-size: 10px; }
+    .toggle-btn { border: 1px solid rgba(218,225,202,.17); padding: 6px 10px; font-family: var(--mono); font-size: 8px; color: rgba(230,231,211,.58); }
+    .toggle-btn.on { color: var(--teal); border-color: rgba(111,214,199,.4); }
+
+    /* End screens */
+    #win-screen, #lose-screen {
+      z-index: 70;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      background:
+        radial-gradient(ellipse at center, rgba(6,21,16,.23), rgba(2,7,6,.88) 72%),
+        linear-gradient(rgba(2,7,6,.66), rgba(2,7,6,.92));
+    }
+    #lose-screen { background: radial-gradient(ellipse at 50% 38%, rgba(92,18,7,.38), transparent 48%), rgba(2,6,5,.91); }
+    .end-content { width: min(620px, 86vw); position: relative; animation: riseIn .8s .1s both; }
+    .end-rule { width: 42px; height: 1px; background: var(--orange); margin: 0 auto 23px; box-shadow: 0 0 13px rgba(255,123,50,.5); }
+    .end-eyebrow { color: rgba(111,214,199,.57); font-family: var(--mono); font-size: 9px; letter-spacing: .32em; }
+    .end-title { margin: 14px 0 0; color: var(--cream); font-family: var(--serif); font-size: clamp(40px, 6vw, 74px); font-weight: 700; letter-spacing: .16em; line-height: 1.05; }
+    #win-screen .end-title span { color: var(--orange); }
+    #lose-screen .end-title { color: var(--red); text-shadow: 0 0 55px rgba(255,51,24,.25); }
+    .end-sub { margin: 13px auto 0; color: rgba(216,224,202,.56); font-size: 11px; letter-spacing: .15em; }
+    .end-stats { display: flex; justify-content: center; gap: 33px; margin: 31px 0 0; padding: 18px 0; border-top: 1px solid rgba(217,226,203,.14); border-bottom: 1px solid rgba(217,226,203,.14); }
+    .end-stat strong { display: block; color: var(--cream); font-family: var(--mono); font-size: 22px; font-weight: 400; letter-spacing: .03em; }
+    .end-stat span { display: block; margin-top: 6px; color: rgba(215,224,201,.48); font-size: 8px; letter-spacing: .13em; }
+    .end-code { margin-top: 20px; color: rgba(219,226,204,.48); font-family: var(--mono); font-size: 9px; letter-spacing: .11em; }
+    .end-code strong { margin-left: 7px; color: var(--orange-hot); font-size: 15px; letter-spacing: .34em; font-weight: 400; text-shadow: 0 0 14px rgba(255,123,50,.3); }
+    .end-actions { display: flex; justify-content: center; gap: 8px; margin-top: 28px; flex-wrap: wrap; }
+    .end-actions .action-btn { flex: 0 1 190px; }
+    .end-foot { margin-top: 22px; color: rgba(215,224,201,.27); font-family: var(--mono); font-size: 8px; letter-spacing: .11em; }
+    .lose-glyph { font-family: var(--serif); font-size: 36px; color: var(--orange); margin-bottom: 8px; opacity: .7; animation: warmBlink 3s infinite; }
+    .next-level-tease { margin-top: 25px; display: flex; align-items: center; justify-content: center; gap: 12px; color: rgba(216,224,201,.33); font-size: 9px; letter-spacing: .09em; }
+    .next-level-tease strong { color: rgba(111,214,199,.52); font-weight: 500; }
+
+
+    /* ------------------------------------------------------------------ */
+    /* Level 2 · drowned maze                                              */
+    /* ------------------------------------------------------------------ */
+    .level-card .current-mark { display: block; opacity: 0; transition: opacity .25s ease; }
+    .level-card.active .current-mark { opacity: 1; }
+    .level-card.active .copy small { color: rgba(255,186,119,.58); }
+    .level-card.new-level .index { color: var(--teal); }
+    .level-card.new-level.active .index { color: var(--orange); }
+    .level-card.new-level::after {
+      content: "NEW";
+      position: absolute;
+      right: 14px;
+      top: 10px;
+      color: rgba(111,214,199,.62);
+      font-family: var(--mono);
+      font-size: 7px;
+      letter-spacing: .15em;
+    }
+    .level-card.active.new-level::after { color: rgba(255,170,104,.7); }
+
+    .gate-panel { min-width: 345px; }
+    .gate-slots { display: flex; justify-content: center; gap: 6px; margin-top: 8px; }
+    .gate-slot {
+      width: 52px;
+      height: 43px;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      border: 1px solid rgba(217,225,204,.2);
+      background: rgba(3,10,8,.42);
+      color: rgba(221,229,207,.4);
+      font-family: var(--mono);
+      font-size: 8px;
+      transition: border-color .25s, color .25s, background .25s, box-shadow .25s;
+    }
+    .gate-slot .roman { font-size: 13px; letter-spacing: .08em; color: rgba(225,232,211,.65); }
+    .gate-slot .gate-dot { width: 4px; height: 4px; border-radius: 50%; background: rgba(255,74,52,.75); box-shadow: 0 0 6px rgba(255,70,40,.35); }
+    .gate-slot.opened { border-color: rgba(111,255,193,.5); color: var(--teal); background: rgba(10,48,38,.5); box-shadow: inset 0 0 20px rgba(36,255,170,.04); }
+    .gate-slot.opened .roman { color: var(--teal); }
+    .gate-slot.opened .gate-dot { background: #76ffc7; box-shadow: 0 0 9px rgba(80,255,189,.8); }
+    .gate-slot.fresh { animation: gatePop .6s ease; }
+    @keyframes gatePop { 0% { transform: scale(.82); border-color: #9effc9; } 55% { transform: scale(1.07); } 100% { transform: scale(1); } }
+    .gate-waterline { display: flex; justify-content: space-between; align-items: center; margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(217,225,204,.1); color: rgba(215,224,201,.38); font-family: var(--mono); font-size: 8px; letter-spacing: .06em; }
+    .gate-waterline strong { color: var(--teal); font-weight: 400; }
+    .gate-waterline.complete strong { color: #ffcf7d; }
+    .target-line {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-top: 9px;
+      padding-top: 8px;
+      border-top: 1px solid rgba(216,226,202,.1);
+      color: rgba(218,226,204,.5);
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: .04em;
+    }
+    .target-arrow {
+      width: 18px;
+      height: 18px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(111,214,199,.36);
+      border-radius: 50%;
+      color: var(--teal);
+      font-size: 11px;
+      line-height: 1;
+      transition: transform .1s linear, border-color .25s;
+      flex: none;
+    }
+    .target-line.complete .target-arrow { border-color: rgba(255,202,115,.55); color: #ffd18e; }
+    .target-line.complete #target-label { color: #ffd18e; }
+    .target-line .target-distance { margin-left: auto; color: rgba(218,226,204,.3); }
+
+    .hide-panel .hide-icon {
+      display: inline-block;
+      width: 16px;
+      height: 18px;
+      border: 1px solid rgba(111,214,199,.46);
+      border-radius: 2px;
+      background: repeating-linear-gradient(0deg, rgba(107,224,200,.62) 0 1px, transparent 1px 4px);
+      box-shadow: 0 0 10px rgba(87,216,190,.13);
+    }
+    .hide-panel .stone-count { color: var(--teal); }
+    .hide-panel .stone-label { color: rgba(196,230,211,.48); }
+    .hide-panel .stone-hint { color: rgba(196,229,210,.4); }
+    .hide-panel.hiding { border-color: rgba(111,255,193,.4); box-shadow: inset 0 0 28px rgba(27,133,114,.12); }
+
+    .hide-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 25;
+      pointer-events: none;
+      opacity: 0;
+      visibility: hidden;
+      transition: opacity .32s ease, visibility .32s;
+      background:
+        linear-gradient(to bottom, rgba(1,5,4,.92) 0%, rgba(1,5,4,.22) 16%, transparent 28%, transparent 72%, rgba(1,5,4,.35) 81%, rgba(1,5,4,.94) 100%),
+        radial-gradient(ellipse at 50% 48%, transparent 19%, rgba(1,7,5,.16) 45%, rgba(1,7,5,.7) 84%, rgba(1,7,5,.96) 100%);
+    }
+    .hide-overlay.visible { opacity: 1; visibility: visible; }
+    .hide-overlay::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      opacity: .28;
+      background: repeating-linear-gradient(0deg, rgba(2,8,6,.7) 0px, rgba(2,8,6,.7) 7px, transparent 7px, transparent 21px);
+      mask: linear-gradient(to bottom, #000 0%, transparent 22%, transparent 70%, #000 100%);
+      -webkit-mask: linear-gradient(to bottom, #000 0%, transparent 22%, transparent 70%, #000 100%);
+    }
+    .hide-top {
+      position: absolute;
+      top: 19vh;
+      left: 50%;
+      transform: translateX(-50%);
+      text-align: center;
+      white-space: nowrap;
+    }
+    .hide-top strong {
+      display: block;
+      color: var(--teal);
+      font-family: var(--serif);
+      font-size: 19px;
+      font-weight: 600;
+      letter-spacing: .23em;
+      text-shadow: 0 0 22px rgba(69,232,200,.22);
+    }
+    .hide-top span { display: block; margin-top: 6px; color: rgba(197,231,211,.32); font-family: var(--mono); font-size: 7px; letter-spacing: .28em; }
+    .hide-bottom {
+      position: absolute;
+      left: 50%;
+      bottom: 11vh;
+      transform: translateX(-50%);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: rgba(208,235,212,.5);
+      font-family: var(--mono);
+      font-size: 9px;
+      letter-spacing: .09em;
+      white-space: nowrap;
+      text-shadow: 0 1px 8px #000;
+    }
+    .hide-bottom kbd { font-size: 9px; color: var(--orange-hot); border-color: rgba(255,123,50,.45); }
+    .hide-status {
+      position: absolute;
+      left: 50%;
+      bottom: 16.4vh;
+      transform: translateX(-50%);
+      color: rgba(178,220,201,.62);
+      font-family: var(--serif);
+      font-size: 13px;
+      letter-spacing: .13em;
+      white-space: nowrap;
+      text-shadow: 0 1px 12px rgba(0,0,0,.9);
+    }
+    .hide-status.danger { color: var(--orange-hot); }
+    .hide-status.safe { color: var(--teal); }
+    .hide-cabinet-no { color: rgba(255,192,120,.7); }
+
+    .monster-panel.half .monster-label { color: rgba(226,233,210,.55); }
+    .monster-panel.half .sensor { background: #ddff9b; box-shadow: 0 0 8px rgba(186,255,121,.65); }
+    .monster-panel.half .monster-state { color: #e8eec6; }
+    .mission-panel.maze .mission-top .eyebrow { color: rgba(111,214,199,.9); }
+    .mission-panel.maze::before { background: var(--teal); }
+    .gate-panel .code-caption { color: rgba(213,226,203,.4); }
+    .gate-panel .gate-slot .gate-status { font-size: 6px; letter-spacing: .08em; color: rgba(218,228,203,.3); }
+    .hide-panel .hide-count-label { color: rgba(111,214,199,.58); }
+
+    /* Trophy victory */
+    #maze-win-screen {
+      z-index: 72;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      background:
+        radial-gradient(ellipse at 50% 39%, rgba(142,91,26,.2), transparent 38%),
+        radial-gradient(ellipse at center, rgba(7,19,15,.22), rgba(2,7,6,.94) 73%),
+        linear-gradient(rgba(2,8,6,.72), rgba(2,8,6,.96));
+    }
+    #maze-win-screen .end-content { width: min(690px, 90vw); }
+    .trophy-stage {
+      position: relative;
+      width: 156px;
+      height: 178px;
+      margin: 0 auto 2px;
+      display: grid;
+      place-items: center;
+      filter: drop-shadow(0 18px 30px rgba(0,0,0,.5)) drop-shadow(0 0 26px rgba(255,188,78,.2));
+      animation: trophyFloat 4.5s ease-in-out infinite;
+    }
+    @keyframes trophyFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+    .trophy-stage::before {
+      content: "";
+      position: absolute;
+      inset: -26px -45px;
+      background: radial-gradient(ellipse at center, rgba(255,188,79,.22), transparent 64%);
+      filter: blur(4px);
+    }
+    .trophy-svg { width: 100%; height: 100%; position: relative; z-index: 1; }
+    .trophy-caption {
+      margin: 0 auto 22px;
+      color: rgba(255,207,126,.7);
+      font-family: var(--mono);
+      font-size: 8px;
+      letter-spacing: .34em;
+    }
+    #maze-win-screen .end-eyebrow { color: rgba(111,214,199,.6); }
+    #maze-win-screen .end-title { margin-top: 11px; }
+    #maze-win-screen .end-title span { color: #ffd080; }
+    #maze-win-screen .end-rule { background: #ffd080; box-shadow: 0 0 14px rgba(255,204,112,.5); }
+    #maze-win-screen .end-sub { color: rgba(220,228,204,.53); }
+    #maze-win-screen .end-stats { border-color: rgba(228,210,150,.15); margin-top: 23px; }
+    #maze-win-screen .end-stat strong { color: #f2d694; }
+    #maze-win-screen .end-stat span { color: rgba(221,217,186,.4); }
+    .trophy-mark {
+      display: flex; align-items: center; justify-content: center; gap: 12px;
+      margin-top: 13px; color: rgba(220,226,204,.36); font-family: var(--mono); font-size: 8px; letter-spacing: .12em;
+    }
+    .trophy-mark strong { color: #ffd183; font-weight: 500; }
+    .maze-win-actions .action-btn.primary { background: #e5b04a; border-color: #e5b04a; color: #1b1408; }
+    .maze-win-actions .action-btn.primary:hover { background: #ffd280; border-color: #ffd280; }
+    .maze-win-actions .action-btn.gold { color: #ffd087; border-color: rgba(235,188,100,.32); }
+    .maze-win-actions .action-btn.gold:hover { border-color: rgba(255,208,113,.7); color: #ffe4a8; }
+
+    /* Level 2 end-screen labels */
+    .screen.hidden, .hide-overlay.hidden { display: none !important; }
+
+    /* Small screens */
+    @media (max-width: 1040px) {
+      .menu-main { width: min(640px, 66vw); }
+      .side-column { width: 250px; }
+      .game-title { font-size: clamp(58px, 9.5vw, 96px); }
+      .monster-panel { width: 225px; }
+      .mission-panel { width: 260px; }
+      .controls-hint { display: none; }
+    }
+    @media (max-width: 800px) {
+      #menu-screen { padding: 22px 22px 18px; overflow-y: auto; }
+      .menu-body { display: block; padding-top: 50px; }
+      .menu-main { width: 100%; }
+      .game-title { font-size: clamp(54px, 14vw, 92px); }
+      .side-column { width: min(370px, 100%); margin-top: 32px; }
+      .menu-controls { display: none; }
+      .mission-brief { flex-wrap: wrap; gap: 10px; }
+      .brief-item { flex: 1 1 40%; border-left: 0; padding: 0; }
+      .mission-brief .brief-item:last-child { display: none; }
+      .menu-footer { margin-top: 30px; }
+      .menu-drips { display: none; }
+      .hud-top { top: 12px; left: 12px; right: 12px; gap: 7px; align-items: flex-start; }
+      .mission-panel { width: 187px; padding: 9px 10px; }
+      .mission-title { font-size: 12px; margin: 6px 0; }
+      .mission-panel .mission-meta { font-size: 7px; }
+      .code-panel { top: 0; min-width: 0; width: 198px; padding: 7px 8px; }
+      .gate-panel { width: 218px; }
+      .gate-slots { gap: 3px; margin-top: 5px; }
+      .gate-slot { width: 38px; height: 33px; }
+      .gate-slot .roman { font-size: 10px; }
+      .gate-slot .gate-status { font-size: 5px; }
+      .gate-waterline { margin-top: 4px; padding-top: 4px; font-size: 6px; }
+      .code-caption { font-size: 6px; letter-spacing: .1em; }
+      .code-caption::before, .code-caption::after { width: 9px; }
+      .code-slots { gap: 3px; margin-top: 5px; }
+      .code-slot { width: 33px; height: 28px; font-size: 15px; }
+      .monster-panel { display: none; }
+      .stance-panel { left: 12px; bottom: 16px; min-width: 190px; padding: 9px 11px; }
+      .stance-title { font-size: 12px; }
+      .stance-sub, .depth-line { font-size: 7px; }
+      .stone-panel { right: 12px; bottom: 16px; min-width: 160px; padding: 9px 11px; }
+      .stone-hint { display: none; }
+      .toast { top: 19%; max-width: 80vw; }
+      .chapter-title { font-size: 42px; }
+      .end-stats { gap: 17px; flex-wrap: wrap; }
+      .end-stat strong { font-size: 18px; }
+      .end-actions .action-btn { flex: 1 1 45%; }
+      .modal-card { padding: 22px; }
+    }
+    @media (max-height: 700px) {
+      #menu-screen { padding-top: 20px; padding-bottom: 15px; }
+      .menu-body { padding-top: 1vh; }
+      .game-title { font-size: clamp(54px, 8vw, 92px); }
+      .tagline { margin-top: 18px; font-size: 15px; }
+      .mission-brief { margin: 18px 0; padding: 11px 0; }
+      .menu-controls { margin-top: 14px; }
+      .menu-footer { padding-top: 9px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game-canvas" aria-label="不要玩水 3D 游戏画面"></canvas>
+  <div class="grain"></div>
+  <div class="vignette"></div>
+  <div class="water-veil" id="water-veil"></div>
+  <div class="danger-vignette" id="danger-vignette"></div>
+  <div class="hit-flash" id="hit-flash"></div>
+
+  <div id="loading-screen">
+    <div class="loading-inner">
+      <div class="loading-mark">SPLASH WORLD / RESTRICTED AREA</div>
+      <div class="loading-title">正在抽水</div>
+      <div class="loading-track"><span id="loading-progress"></span></div>
+      <div class="loading-foot"><span id="loading-status">读取池底回声...</span><span>静水池 · P-01</span></div>
+      <div class="loading-drip"></div>
+    </div>
+  </div>
+
+  <section id="menu-screen" class="screen" aria-label="游戏开始菜单">
+    <header class="menu-top">
+      <div class="brand">
+        <div class="brand-stamp">水</div>
+        <div class="brand-text">
+          <strong>不要玩水</strong>
+          <small>DON'T PLAY WITH WATER · 3D</small>
+        </div>
+      </div>
+      <div class="menu-status"><span class="status-pip"></span><span id="menu-status-text">禁区编号 01 · 水深 1.50 m</span></div>
+    </header>
+
+    <div class="menu-body">
+      <div class="menu-main">
+        <div class="title-kicker"><span class="num" id="menu-level-num">LEVEL 01</span><span class="line"></span><span class="eyebrow" id="menu-level-sub">静水池 / STILL WATER</span></div>
+        <h1 class="game-title">不要<span class="accent">玩水</span></h1>
+        <div class="title-en">A FIRST-PERSON GAME ABOUT NOT MAKING A SPLASH</div>
+        <p class="tagline" id="menu-tagline">
+          水面很安静。<br>
+          直到你<em>掉下去</em>。
+        </p>
+        <div class="mission-brief" id="menu-brief">
+          <div class="brief-item"><strong>1000 × 1000 m</strong><span>废弃水乐园禁区</span></div>
+          <div class="brief-item"><strong>4 个数字</strong><span>散落在跳跃平台上</span></div>
+          <div class="brief-item"><strong>1.5 m 水深</strong><span>落水声会引来它</span></div>
+          <div class="brief-item"><strong>1 次机会</strong><span>被抓住就结束</span></div>
+        </div>
+        <div class="menu-actions">
+          <button id="start-button" class="primary-btn"><span id="start-label">进入静水池</span> <kbd>Enter</kbd><span class="arrow">→</span></button>
+          <button id="menu-help-button" class="ghost-btn"><span class="dot"></span>如何活着走到对面</button>
+          <button id="menu-mute-button" class="ghost-btn" aria-label="切换声音"><span class="dot"></span><span id="menu-mute-label">声音开启</span></button>
+        </div>
+        <div class="menu-controls" id="menu-controls">
+          <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> 移动</span>
+          <span><kbd>Space</kbd> 跳跃 / 爬回平台</span>
+          <span><kbd>Shift</kbd> 冲刺</span>
+          <span><kbd>E</kbd> 拾取 / 密码锁</span>
+          <span><kbd>按住左键</kbd> 蓄力投石</span>
+          <span><kbd>F</kbd> 手电</span>
+          <span><kbd>M</kbd> 静音</span>
+        </div>
+      </div>
+
+      <aside class="side-column" aria-label="关卡选择">
+        <div class="level-select-label"><span>关卡选择</span><span>CHAPTERS</span></div>
+        <button class="level-card active" id="level-one-card" aria-label="选择第一关 静水池" aria-selected="true">
+          <span class="index">01</span>
+          <span class="copy"><strong>静水池</strong><small>平台 / 密码 / 它</small></span>
+          <i class="current-mark"></i>
+        </button>
+        <button class="level-card new-level" id="level-two-card" aria-label="选择第二关 水迷宫" aria-selected="false">
+          <span class="index">02</span>
+          <span class="copy"><strong>水迷宫</strong><small>5 道水闸 / 11 个柜子</small></span>
+          <i class="current-mark"></i>
+        </button>
+        <div class="level-note" id="level-note">
+          它看不见平台上的你。<br>
+          <strong>别掉进水里。</strong>
+        </div>
+      </aside>
+    </div>
+
+    <div class="menu-drips"><i></i><i></i><i></i></div>
+    <footer class="menu-footer">
+      <span>第一人称 3D · 建议佩戴耳机 · 鼠标瞄准</span>
+      <span id="menu-footer-right">1000 m 禁区 / 双关卡开放</span>
+    </footer>
+  </section>
+
+  <div id="hud" class="hidden" aria-label="游戏界面">
+    <div class="hud-top">
+      <div class="mission-panel hud-panel" id="mission-panel">
+        <div class="mission-top"><span class="eyebrow" id="mission-eyebrow">第一关 · 静水池</span><span class="level-mini" id="mission-mini">P-01 / 平台路线</span></div>
+        <div class="mission-title" id="mission-title">穿过水池，输入四位密码</div>
+        <div class="mission-meta"><span id="stage-label">平台 0 / 20</span><span class="dot"></span><span id="gate-distance">距闸门 114 m</span></div>
+        <div class="mission-progress"><span id="route-progress"></span></div>
+        <div class="target-line hidden" id="target-line"><span class="target-arrow" id="target-arrow">↑</span><span id="target-label">最近的水闸</span><span class="target-distance" id="target-distance">0 m</span></div>
+      </div>
+      <div class="code-panel hud-panel" id="code-panel">
+        <div class="code-caption"><span>密码碎片 / CODE FRAGMENTS</span></div>
+        <div class="code-slots" id="code-slots">
+          <div class="code-slot" data-slot="0" data-order="1">?</div>
+          <div class="code-slot" data-slot="1" data-order="2">?</div>
+          <div class="code-slot" data-slot="2" data-order="3">?</div>
+          <div class="code-slot" data-slot="3" data-order="4">?</div>
+        </div>
+      </div>
+      <div class="code-panel gate-panel hud-panel hidden" id="gate-panel">
+        <div class="code-caption"><span>水闸 / SLUICE GATES</span></div>
+        <div class="gate-slots" id="gate-slots">
+          <div class="gate-slot" data-gate="1"><span class="roman">I</span><span class="gate-status">未开</span><span class="gate-dot"></span></div>
+          <div class="gate-slot" data-gate="2"><span class="roman">II</span><span class="gate-status">未开</span><span class="gate-dot"></span></div>
+          <div class="gate-slot" data-gate="3"><span class="roman">III</span><span class="gate-status">未开</span><span class="gate-dot"></span></div>
+          <div class="gate-slot" data-gate="4"><span class="roman">IV</span><span class="gate-status">未开</span><span class="gate-dot"></span></div>
+          <div class="gate-slot" data-gate="5"><span class="roman">V</span><span class="gate-status">未开</span><span class="gate-dot"></span></div>
+        </div>
+        <div class="gate-waterline" id="gate-waterline"><span>当前水深 <strong id="maze-depth-top">0.90 m</strong></span><span id="gate-hint">打开所有水闸</span></div>
+      </div>
+      <div class="hud-buttons">
+        <button class="hud-icon-btn" id="hud-mute-button" aria-label="切换声音">♪</button>
+        <button class="hud-icon-btn" id="hud-pause-button" aria-label="暂停游戏">Ⅱ</button>
+      </div>
+    </div>
+
+    <div class="monster-panel hud-panel" id="monster-panel">
+      <div class="monster-top">
+        <span class="monster-label"><span class="sensor"></span><span id="monster-name">南瓜头 / PUMPKIN</span></span>
+        <span class="monster-distance" id="monster-distance">114 m</span>
+      </div>
+      <div class="monster-state safe" id="monster-state">它看不见你</div>
+      <div class="danger-track"><div class="danger-fill" id="danger-fill"></div></div>
+      <div class="danger-ticks"><span>静</span><span>察觉</span><span>狩猎</span><span>抓住</span></div>
+    </div>
+
+    <div class="stance-panel hud-panel" id="stance-panel">
+      <div class="stance-line"><span class="stance-icon" id="stance-icon">◎</span><span class="stance-title" id="stance-title">平台隐匿</span></div>
+      <div class="stance-sub" id="stance-sub">它看不见平台上的你。保持跳跃。</div>
+      <div class="depth-line"><span id="height-label">身高 1.70 m</span><span id="water-depth-label">水深 1.50 m</span><span id="surface-label">平台</span></div>
+    </div>
+
+    <div class="stone-panel hud-panel" id="stone-panel">
+      <div class="stone-count-row"><span class="stone-label">石子</span><span class="stone-icon"></span><span class="stone-count" id="stone-count">0</span></div>
+      <div class="stone-pips" id="stone-pips"><i></i><i></i><i></i><i></i><i></i></div>
+      <div class="stone-hint" id="stone-hint">平台上的石子 · 按 E 拾取</div>
+    </div>
+
+    <div class="stone-panel hide-panel hud-panel hidden" id="hide-panel">
+      <div class="stone-count-row"><span class="stone-label">柜子 / LOCKERS</span><span class="hide-icon"></span><span class="stone-count" id="hide-count">11</span></div>
+      <div class="stone-hint" id="hide-hint">靠近闸门旁的柜子 · 按 E 躲藏</div>
+      <div class="hide-count-label" style="margin-top:6px;font-family:var(--mono);font-size:8px;letter-spacing:.06em;color:rgba(111,214,199,.4)">屏住呼吸。它看不见柜子里的你。</div>
+    </div>
+
+    <div class="controls-hint" id="controls-hint"><kbd>WASD</kbd> 移动 &nbsp; <kbd>Space</kbd> 跳跃 &nbsp; <kbd>E</kbd> 互动 &nbsp; <kbd>Shift</kbd> 冲刺 &nbsp; <kbd>M</kbd> 静音</div>
+    <div class="prompt-wrap" id="prompt-wrap"><kbd id="prompt-key">E</kbd><div class="prompt-copy"><span class="prompt-text" id="prompt-text">拾取石子</span><span class="prompt-sub" id="prompt-sub">最多携带 5 块</span></div></div>
+    <div class="crosshair" id="crosshair"><span class="ch-outline"></span><span class="ch-left"></span><span class="ch-right"></span><span class="ch-ring"></span><i></i></div>
+    <div class="toast" id="toast"><div class="toast-title" id="toast-title"></div><div class="toast-sub" id="toast-sub"></div><div class="toast-bar"></div></div>
+    <div class="pointer-hint" id="pointer-hint">点击画面锁定鼠标</div>
+  </div>
+
+  <div id="hide-overlay" class="hide-overlay" aria-hidden="true">
+    <div class="hide-top"><strong>藏身中</strong><span>HOLDING BREATH</span></div>
+    <div class="hide-status" id="hide-status">水声还在附近……</div>
+    <div class="hide-bottom"><span>柜子 <span class="hide-cabinet-no" id="hide-cabinet-no">03</span></span><kbd>E</kbd><span>离开柜子</span></div>
+  </div>
+
+  <div id="chapter-card" class="chapter-card">
+    <div class="eyebrow" id="chapter-eyebrow">CHAPTER 01 / THE STILL POOL</div>
+    <div class="chapter-title" id="chapter-title">第一关 · <span>静水池</span></div>
+    <div class="chapter-sub" id="chapter-sub">不要玩水 &nbsp;·&nbsp; 不要发出声音</div>
+    <div class="hairline"></div>
+  </div>
+
+  <div id="help-modal" class="modal-layer hidden">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div><div class="modal-eyebrow">SURVIVAL NOTES / 生存须知</div><h2 class="modal-title" id="help-title">走到门的那一边</h2></div>
+        <button class="modal-close" id="help-close" aria-label="关闭">×</button>
+      </div>
+      <p class="modal-copy" id="help-copy">水池上的平台是唯一的活路。每块平台都可能藏着数字，找到四个数字后去尽头的闸门输入密码。</p>
+      <div class="modal-rule"></div>
+      <div class="controls-table" id="help-controls">
+        <div><span>移动 / 冲刺</span><span><kbd>WASD</kbd> <kbd>Shift</kbd></span></div>
+        <div><span>跳跃 / 攀爬</span><span><kbd>Space</kbd></span></div>
+        <div><span>拾取石子 / 密码锁</span><span><kbd>E</kbd></span></div>
+        <div><span>蓄力投掷石子</span><span><kbd>按住左键</kbd></span></div>
+        <div><span>手电筒</span><span><kbd>F</kbd></span></div>
+        <div><span>暂停 / 静音</span><span><kbd>Esc</kbd> <kbd>M</kbd></span></div>
+      </div>
+      <div class="modal-rule"></div>
+      <p class="modal-copy" id="help-tip" style="margin-top:0;color:rgba(255,144,83,.72)">平台上的你是隐形的。掉进水里，它会听见你。石子落地的声音，能让它跑向别处。</p>
+      <div class="overlay-actions"><button class="action-btn primary" id="help-ok">知道了</button></div>
+    </div>
+  </div>
+
+  <div id="keypad-modal" class="modal-layer hidden">
+    <div class="modal-card keypad-card" id="keypad-card">
+      <div class="modal-head">
+        <div><div class="modal-eyebrow">PUMP STATION P-01 / 电子闸门</div><h2 class="modal-title">输入四位密码</h2></div>
+        <button class="modal-close" id="keypad-close" aria-label="关闭密码锁">×</button>
+      </div>
+      <div class="keypad-grid-head"><span>SECURE LOCK / 4-DIGIT</span><strong id="keypad-status">LOCKED</strong></div>
+      <div class="keypad-display" id="keypad-display">
+        <span class="empty">—</span><span class="empty">—</span><span class="empty">—</span><span class="empty">—</span>
+      </div>
+      <div class="keypad-known">记忆中的数字：<strong id="keypad-known">? ? ? ?</strong></div>
+      <div class="keypad-grid" id="keypad-grid">
+        <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+        <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+        <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+        <button class="clear" data-key="clear">清除</button><button data-key="0">0</button><button class="enter" data-key="enter">开门</button>
+      </div>
+      <div class="keypad-msg" id="keypad-msg"></div>
+      <div class="keypad-actions"><span><kbd>0–9</kbd> 输入 &nbsp; <kbd>Backspace</kbd> 删除 &nbsp; <kbd>Enter</kbd> 开门</span><span><kbd>Esc</kbd> 离开</span></div>
+    </div>
+  </div>
+
+  <div id="pause-modal" class="modal-layer hidden">
+    <div class="modal-card pause-card">
+      <div class="modal-head">
+        <div><div class="modal-eyebrow">PAUSED / 呼吸暂停</div><h2 class="modal-title">水还在等</h2></div>
+        <button class="modal-close" id="pause-close" aria-label="继续">×</button>
+      </div>
+      <p class="modal-copy">它也在等。继续吧。</p>
+      <div class="pause-stats">
+        <div><strong id="pause-time">00:00</strong><span>本局用时</span></div>
+        <div><strong id="pause-found">0 / 4</strong><span id="pause-found-label">密码碎片</span></div>
+        <div><strong id="pause-falls">0</strong><span id="pause-falls-label">落水次数</span></div>
+      </div>
+      <div class="controls-table" id="pause-controls">
+        <div><span>跳跃 / 攀爬</span><span><kbd>Space</kbd></span></div>
+        <div><span>拾取 / 互动</span><span><kbd>E</kbd></span></div>
+        <div><span>蓄力投石</span><span><kbd>按住左键</kbd></span></div>
+        <div><span>手电</span><span><kbd>F</kbd></span></div>
+      </div>
+      <div class="toggle-row"><span>鼠标观察灵敏度</span><span style="color:rgba(219,226,204,.32)">固定 · 0.0021</span></div>
+      <div class="toggle-row"><span>声音</span><button class="toggle-btn on" id="pause-mute-button">开启</button></div>
+      <div class="overlay-actions">
+        <button class="action-btn primary" id="resume-button">继续游戏</button>
+        <button class="action-btn" id="restart-button">重新开始本关</button>
+      </div>
+      <div class="overlay-actions" style="margin-top:8px"><button class="action-btn" id="pause-menu-button">返回标题</button></div>
+      <div class="modal-kbd-row"><span>按 <kbd>Esc</kbd> 也可以继续</span><span>进度不会保存</span></div>
+    </div>
+  </div>
+
+  <div id="win-screen" class="screen hidden">
+    <div class="end-content">
+      <div class="end-rule"></div>
+      <div class="end-eyebrow">LEVEL 01 CLEARED / 闸门已开启</div>
+      <h2 class="end-title">你<span>过来了</span></h2>
+      <p class="end-sub">门后的光很暖。身后没有水声。</p>
+      <div class="end-stats">
+        <div class="end-stat"><strong id="win-time">00:00</strong><span>通关用时</span></div>
+        <div class="end-stat"><strong id="win-falls">0</strong><span>落水次数</span></div>
+        <div class="end-stat"><strong id="win-stones">0</strong><span>投出的石子</span></div>
+        <div class="end-stat"><strong id="win-digits">4/4</strong><span>密码碎片</span></div>
+      </div>
+      <div class="end-code">开启密码 <strong id="win-code">0000</strong></div>
+      <div class="end-actions">
+        <button class="action-btn primary" id="win-retry-button">再玩一次</button>
+        <button class="action-btn" id="win-next-button">进入第二关 · 水迷宫</button>
+        <button class="action-btn" id="win-menu-button">返回标题</button>
+      </div>
+      <div class="next-level-tease"><span>下一关</span><strong>第二关 / 水迷宫</strong><span>打开五道水闸。</span></div>
+      <div class="end-foot">NOT PLAYING WITH WATER · A PROCEDURAL 3D GAME · CHAPTER 01</div>
+    </div>
+  </div>
+
+  <div id="maze-win-screen" class="screen hidden">
+    <div class="end-content">
+      <div class="trophy-stage" aria-label="胜利奖杯">
+        <svg class="trophy-svg" viewBox="0 0 200 220" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="trophyGold" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#fff2b4"/>
+              <stop offset=".24" stop-color="#f2c55e"/>
+              <stop offset=".55" stop-color="#c88d2c"/>
+              <stop offset=".78" stop-color="#ffe19a"/>
+              <stop offset="1" stop-color="#a76519"/>
+            </linearGradient>
+            <linearGradient id="trophyShadow" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#9b5a17" stop-opacity=".7"/>
+              <stop offset="1" stop-color="#5b2d08" stop-opacity=".9"/>
+            </linearGradient>
+            <radialGradient id="trophyGlow" cx=".5" cy=".45" r=".55">
+              <stop offset="0" stop-color="#ffe5a0" stop-opacity=".5"/>
+              <stop offset="1" stop-color="#ffe5a0" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <ellipse cx="100" cy="194" rx="68" ry="12" fill="url(#trophyGlow)"/>
+          <path d="M61 33h78v36c0 33-17 57-39 57S61 102 61 69V33z" fill="url(#trophyGold)" stroke="#a36823" stroke-width="2.5"/>
+          <path d="M61 43H42c-4 0-7 3-7 7v8c0 25 14 41 34 44M139 43h19c4 0 7 3 7 7v8c0 25-14 41-34 44" fill="none" stroke="url(#trophyGold)" stroke-width="9" stroke-linecap="round"/>
+          <path d="M92 124h16v24H92z" fill="url(#trophyShadow)"/>
+          <path d="M70 148h60l9 20H61z" fill="url(#trophyGold)" stroke="#9e6621" stroke-width="2"/>
+          <path d="M55 168h90v13H55z" fill="url(#trophyGold)" stroke="#8f5d1f" stroke-width="2"/>
+          <path d="M43 181h114v9H43z" fill="url(#trophyShadow)"/>
+          <path d="M78 33h44v8H78z" fill="#9b621f" opacity=".45"/>
+          <path d="M69 55c5-10 10-14 17-17" stroke="#fff3bd" stroke-width="4" stroke-linecap="round" fill="none" opacity=".8"/>
+          <circle cx="100" cy="83" r="12" fill="#8c5a1e" opacity=".55"/>
+          <path d="M100 74l3.2 6.4 7 .9-5 4.8 1.2 6.9-6.4-3.3-6.4 3.3 1.2-6.9-5-4.8 7-.9z" fill="#ffe9a8"/>
+        </svg>
+      </div>
+      <div class="trophy-caption">THE WAY OUT · 胜利奖杯</div>
+      <div class="end-rule"></div>
+      <div class="end-eyebrow">LEVEL 02 CLEARED / 迷宫出口</div>
+      <h2 class="end-title">你找到了<span>出口</span></h2>
+      <p class="end-sub">五道水闸都已打开。它干涸了，迷宫安静下来。</p>
+      <div class="end-stats">
+        <div class="end-stat"><strong id="maze-win-time">00:00</strong><span>通关用时</span></div>
+        <div class="end-stat"><strong id="maze-win-gates">5/5</strong><span>开启水闸</span></div>
+        <div class="end-stat"><strong id="maze-win-hides">0</strong><span>柜中藏身</span></div>
+        <div class="end-stat"><strong id="maze-win-depth">0.00 m</strong><span>最终水深</span></div>
+      </div>
+      <div class="trophy-mark"><span>不要玩水</span><strong>·</strong><span>THE DROWNED MAZE</span><strong>·</strong><span>奖杯已获得</span></div>
+      <div class="end-actions maze-win-actions">
+        <button class="action-btn primary" id="maze-win-retry-button">再走一遍</button>
+        <button class="action-btn gold" id="maze-win-menu-button">返回标题</button>
+      </div>
+      <div class="end-foot">TIP · 水干了，迷宫的出口就在那条绿色光柱下面。</div>
+    </div>
+  </div>
+
+  <div id="lose-screen" class="screen hidden">
+    <div class="end-content">
+      <div class="lose-glyph">⌁</div>
+      <div class="end-eyebrow" id="lose-eyebrow" style="color:rgba(255,98,72,.65)">CAUGHT / 水声出卖了你</div>
+      <h2 class="end-title" id="lose-title">它抓住你了</h2>
+      <p class="end-sub" id="lose-sub">平台的规则只有一条：不要掉进水里。</p>
+      <div class="end-stats">
+        <div class="end-stat"><strong id="lose-time">00:00</strong><span>坚持时间</span></div>
+        <div class="end-stat"><strong id="lose-falls">0</strong><span id="lose-stat2-label">落水次数</span></div>
+        <div class="end-stat"><strong id="lose-digits">0/4</strong><span id="lose-stat3-label">密码碎片</span></div>
+      </div>
+      <div class="end-actions">
+        <button class="action-btn primary" id="lose-retry-button">再来一次 <kbd>Enter</kbd></button>
+        <button class="action-btn" id="lose-menu-button">返回标题</button>
+      </div>
+      <div class="end-foot" id="lose-foot">TIP · 落水后立刻向最近的平台按 SPACE 攀爬</div>
+    </div>
+  </div>
+
+  <script src="./main.js" type="module"></script>
+</body>
+</html>

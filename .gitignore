@@ -1,0 +1,6 @@
+node_modules/
+.browsers/
+.chrome-profile*
+artifacts/
+tests/*.log
+tests/*.pid
